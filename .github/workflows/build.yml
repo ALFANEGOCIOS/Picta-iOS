@@ -1,0 +1,20 @@
+name: Compilar Picta
+on: workflow_dispatch
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - run: >
+          xcodebuild -project Picta.xcodeproj -scheme Picta
+          -configuration Release -sdk iphoneos
+          -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Picta.app Payload/
+          zip -r Picta.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Picta
+          path: Picta.ipa
