@@ -38,6 +38,8 @@ struct PictaPublication: Decodable, Identifiable, Hashable {
     let canalNombreLegacy: String?
     let duracion: String?
     let fechaPublicado: String?
+    let urlManifiesto: String?
+    let urlDescarga: String?
 
     var displayTitle: String {
         nombre ?? slugUrl ?? "Publicación #\(id)"
@@ -50,6 +52,25 @@ struct PictaPublication: Decodable, Identifiable, Hashable {
     var imageURL: URL? {
         guard let raw = urlImagen, !raw.isEmpty else { return nil }
         return URL(string: raw, relativeTo: URL(string: "https://www.picta.cu"))?.absoluteURL
+    }
+
+    /// URL del manifiesto DASH publicada por la API. Es la fuente correcta para el motor DASH.
+    var manifestURL: URL? {
+        guard let raw = urlManifiesto, let url = URL(string: raw),
+              url.scheme == "https", url.host == "videos.picta.cu",
+              url.pathExtension.lowercased() == "mpd" else { return nil }
+        return url
+    }
+
+    /// AVPlayer solo puede usar directamente HLS o archivos compatibles, no manifiestos MPD.
+    var avPlayerCompatibleURL: URL? {
+        let candidates = [urlDescarga, urlManifiesto].compactMap { $0 }
+        for raw in candidates {
+            guard let url = URL(string: raw), url.scheme == "https" else { continue }
+            let ext = url.pathExtension.lowercased()
+            if ["m3u8", "mp4", "m4v", "mov"].contains(ext) { return url }
+        }
+        return nil
     }
 
     var webURL: URL? {
@@ -69,6 +90,8 @@ struct PictaPublication: Decodable, Identifiable, Hashable {
         case urlImagen = "url_imagen"
         case canalNombreLegacy = "canal_nombre"
         case fechaPublicado = "fecha_publicado"
+        case urlManifiesto = "url_manifiesto"
+        case urlDescarga = "url_descarga"
     }
 }
 

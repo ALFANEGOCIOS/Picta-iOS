@@ -1,4 +1,4 @@
-name: Compilar Picta para iPhone
+name: Compilar Picta Native y Picta DASH
 
 on:
   workflow_dispatch:
@@ -9,29 +9,48 @@ permissions:
   contents: read
 
 jobs:
-  build-ipa:
-    runs-on: macos-15
-    timeout-minutes: 30
+  build:
+    name: ${{ matrix.display }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: PictaNative
+            product: PictaNative
+            display: Picta Native (AVPlayer)
+            ipa: Picta-Native-AVPlayer.ipa
+            artifact: Picta-Native-AVPlayer
+          - scheme: PictaDASH
+            product: PictaDASH
+            display: Picta DASH (UPlayer)
+            ipa: Picta-DASH-UPlayer.ipa
+            artifact: Picta-DASH-UPlayer
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Preparar XcodeGen
+      - name: Seleccionar Xcode y mostrar versiones
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Instalar XcodeGen
         run: brew install xcodegen
 
       - name: Generar proyecto Xcode
         run: xcodegen generate
 
-      - name: Mostrar versiones del entorno
-        run: |
-          xcodebuild -version
-          xcodegen --version
+      - name: Resolver dependencias Swift Package Manager
+        run: xcodebuild -resolvePackageDependencies -project PictaDualPlayer.xcodeproj -scheme "${{ matrix.scheme }}"
 
-      - name: Compilar para dispositivo iOS
+      - name: Compilar para iPhone
         run: |
           xcodebuild \
-            -project PictaApp.xcodeproj \
-            -scheme PictaApp \
+            -project PictaDualPlayer.xcodeproj \
+            -scheme "${{ matrix.scheme }}" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
@@ -42,17 +61,18 @@ jobs:
 
       - name: Empaquetar IPA sin firma
         run: |
-          test -d build/Build/Products/Release-iphoneos/Picta.app
-          rm -rf Payload Picta.ipa
+          APP_PATH="build/Build/Products/Release-iphoneos/${{ matrix.product }}.app"
+          test -d "$APP_PATH"
+          rm -rf Payload "${{ matrix.ipa }}"
           mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/Picta.app Payload/Picta.app
-          /usr/bin/zip -qry Picta.ipa Payload
-          unzip -l Picta.ipa | head -30
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload "${{ matrix.ipa }}"
+          unzip -l "${{ matrix.ipa }}" | head -30
 
-      - name: Guardar IPA y logs
+      - name: Subir IPA como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: Picta-iOS-IPA-${{ github.run_number }}
-          path: Picta.ipa
+          name: ${{ matrix.artifact }}-${{ github.run_number }}
+          path: ${{ matrix.ipa }}
           if-no-files-found: error
           retention-days: 14

@@ -17,6 +17,7 @@ enum PictaSearchMode: String, CaseIterable, Identifiable {
 }
 
 struct PictaFeedView: View {
+    let onPlayPublication: (PictaPublication) -> Void
     let onOpenInWebPlayer: (URL, String) -> Void
 
     @State private var publications: [PictaPublication] = []
@@ -161,9 +162,9 @@ struct PictaFeedView: View {
                                     }
 
                                     HStack(spacing: 12) {
-                                        if let url = item.webURL {
+                                        if item.manifestURL != nil || item.webURL != nil {
                                             Button {
-                                                onOpenInWebPlayer(url, item.displayTitle)
+                                                onPlayPublication(item)
                                             } label: {
                                                 Label("Reproducir", systemImage: "play.fill")
                                                     .font(.caption.weight(.semibold))

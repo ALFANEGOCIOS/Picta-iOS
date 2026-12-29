@@ -1,58 +1,64 @@
-# Picta para iPhone
+# Picta iOS — doble motor de reproducción
 
-Aplicación personal para iOS, construida con SwiftUI. El catálogo y los comentarios se consultan desde la API observada de Picta; la reproducción se abre en el reproductor web de Picta mediante WKWebView.
+Proyecto SwiftUI para uso personal en iPhone. Un solo repositorio genera **dos aplicaciones instalables en paralelo**, con la misma interfaz y catálogo, pero con motores de reproducción distintos.
 
-## Estructura
+## Aplicaciones generadas
 
-- `Sources/PictaApp.swift`: punto de entrada.
-- `Sources/ContentView.swift`: navegación inferior y reproductor modal.
-- `Sources/PictaFeedView.swift`: catálogo, búsqueda local/remota y comentarios.
-- `Sources/PictaAPIClient.swift`: cliente HTTP de `https://api.picta.cu`.
-- `Sources/PictaModels.swift`: modelos alineados con respuestas JSON del HAR proporcionado.
-- `Sources/PictaWebView.swift`: contenedor del reproductor y navegación web.
-- `Sources/NetworkMonitor.swift`: estado de conectividad.
+| App | Bundle ID | Motor | Qué prueba |
+|---|---|---|---|
+| Picta Native | `cu.personal.picta.native` | Apple AVPlayer / AVKit | Reproducción directa de HLS (`.m3u8`) o MP4. AVPlayer no admite MPEG-DASH (`.mpd`) directamente. |
+| Picta DASH | `cu.personal.picta.dash` | UPlayer + AVPlayer | Traduce MPD a una presentación HLS virtual y la entrega a AVPlayer. |
 
-## API verificada en el tráfico compartido
+Las dos apps comparten catálogo, modelos, cliente de API, comentarios y navegación. Los identificadores de paquete son distintos, por lo que se pueden instalar simultáneamente.
 
-- `GET /v2/publicacion/`
-- `GET /v2/seccion/`
-- `GET /v2/lista_reproduccion_canal/`
-- `GET /v2/lista_reproduccion_canal/listar_recomendados/`
-- `GET /v2/usuario/me/`
-- `GET /v2/comentario/`
-- `GET /v2/canal/es_miembro/`
-- `GET /v2/suscripcion/`
-- `GET /v2/voto/`
+## Hallazgo importante de la API
 
-No se implementa autenticación nativa todavía: el flujo de login/refresh no quedó documentado en el HAR. La WKWebView usa el almacén de cookies normal de WebKit, pero la sesión de la API nativa no se sincroniza automáticamente con ella.
+La respuesta de `GET https://api.picta.cu/v2/publicacion/` incluye `url_manifiesto`. El modelo `PictaPublication` ahora decodifica ese campo y lo utiliza para entregar el manifiesto correcto al motor DASH. Esto evita construir manualmente la URL usando el ID de publicación, que no es necesariamente el ID del vídeo.
 
-## Reproducción
+## Limitaciones conocidas de reproducción
 
-El tráfico observado usa manifiestos MPEG-DASH y declara señalización CENC. AVPlayer no reproduce DASH genérico directamente. Por eso esta versión no descarga segmentos ni intenta saltarse controles de acceso: abre la publicación en el reproductor web de Picta. La compatibilidad real del reproductor en iOS debe probarse en el dispositivo.
+- **Picta Native:** si la API entrega únicamente un manifiesto `.mpd`, la app lo identifica y explica por qué AVPlayer no puede abrirlo. Solo reproduce fuentes directas HLS o MP4. Desde esa pantalla se puede abrir el reproductor web oficial como alternativa.
+- **Picta DASH:** utiliza la biblioteca experimental [UPlayer](https://github.com/MaximKomlev/UPlayer), que convierte MPEG-DASH a HLS para AVPlayer. Su documentación declara expresamente que **no soporta DRM/CENC**. El manifiesto de Picta que analizamos declara señalización CENC, pero eso por sí solo no prueba que los segmentos estén cifrados. Esta versión permite probar la reproducción normal; si el contenido requiere descifrado DRM, puede fallar. La app no intenta extraer claves, evitar licencias ni eludir protecciones.
+- UPlayer se incorpora desde la rama `develop` de su repositorio y no tiene un release etiquetado estable. La compilación de ese target depende de que esa rama siga disponible y compatible con el Xcode del runner.
+- La autenticación nativa todavía no está implementada. El flujo de login/refresh de Picta no quedó documentado suficientemente. El catálogo usa los endpoints GET observados; el reproductor web alternativo utiliza las cookies propias de WebKit.
+- Los dos IPA se generan **sin firma**. Debes firmarlos con tu Apple ID mediante Sideloadly, AltStore o SideStore antes de instalarlos.
 
-## Compilar desde Windows con GitHub Actions
+## Compilar ambos IPA desde GitHub (trabajando desde Windows)
 
-1. Sube el contenido de esta carpeta a un repositorio GitHub.
-2. Abre **Actions** y ejecuta **Compilar Picta para iPhone** (o haz push a `main`).
-3. Descarga el artefacto `Picta-iOS-IPA-...` al terminar el workflow.
-4. El IPA se genera **sin firma**. No se instala directamente: debes firmarlo con tu Apple ID mediante Sideloadly, SideStore o AltStore.
+1. Crea un repositorio GitHub vacío.
+2. Descomprime este ZIP y sube **todo el contenido de la carpeta**, incluida `.github`, `Sources`, `Assets.xcassets`, `project.yml` e `Info.plist`, a la raíz del repositorio.
+3. Usa la rama `main`.
+4. Abre la pestaña **Actions** y ejecuta **Compilar Picta Native y Picta DASH**. También se ejecuta automáticamente al hacer push a `main`.
+5. El workflow compila los dos esquemas por separado y publica dos artefactos:
+   - `Picta-Native-AVPlayer-...`
+   - `Picta-DASH-UPlayer-...`
+6. Descarga cada artefacto. Dentro encontrarás su `.ipa` correspondiente.
 
-También puedes generar el proyecto localmente en un Mac con:
+El runner `macos-26` de GitHub Actions usa Xcode 26 y Swift 6.2 para resolver la versión actual del paquete UPlayer. El workflow muestra las versiones instaladas en los logs.
+
+## Compilación local en Mac
 
 ```bash
 brew install xcodegen
 xcodegen generate
-open PictaApp.xcodeproj
+xcodebuild -resolvePackageDependencies -project PictaDualPlayer.xcodeproj -scheme PictaNative
+xcodebuild -resolvePackageDependencies -project PictaDualPlayer.xcodeproj -scheme PictaDASH
 ```
 
-## Limitaciones que requieren prueba en Picta real
+Después abre `PictaDualPlayer.xcodeproj` en Xcode y selecciona el esquema `PictaNative` o `PictaDASH`.
 
-- Las rutas web `/medias/<slug>`, `/live`, `/channels` y `/profile` se conservan del prototipo, pero no quedaron demostradas por las peticiones del HAR. Si alguna devuelve 404, hay que identificar la ruta real en navegación web.
-- El catálogo usa los campos de respuesta observados (`url_imagen`, `fecha_publicado`, `canal`, etc.). Picta puede modificar su API sin aviso.
-- La búsqueda por título se hace sobre las páginas ya cargadas. Los filtros de canal y slug se envían a la API.
-- No hay login nativo, favoritos, historial, escritura de comentarios/votos, notificaciones ni Socket.IO.
-- El workflow genera un IPA sin firma. GitHub Actions no puede producir una instalación personal firmada sin configurar certificados/perfiles de Apple.
+## Estructura
+
+- `Sources/PictaApp.swift`: entrada SwiftUI compartida.
+- `Sources/ContentView.swift`: navegación y presentación del reproductor.
+- `Sources/PictaFeedView.swift`: catálogo, búsqueda y comentarios.
+- `Sources/PictaModels.swift`: modelos de API, incluido `url_manifiesto`.
+- `Sources/PictaAPIClient.swift`: cliente de `api.picta.cu`.
+- `Sources/PictaPlayerView.swift`: selección condicional del motor AVPlayer o UPlayer.
+- `Sources/PictaWebView.swift`: alternativa al reproductor web oficial.
+- `.github/workflows/build-ipa.yml`: compilación de ambos IPA.
+- `project.yml`: dos targets y dos esquemas XcodeGen.
 
 ## Versión
 
-1.1 (build 2)
+1.2 (build 3)

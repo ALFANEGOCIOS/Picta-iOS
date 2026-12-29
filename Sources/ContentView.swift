@@ -9,8 +9,7 @@ struct PictaTab: Identifiable, Hashable {
 
 struct PlayerSheetItem: Identifiable {
     let id = UUID()
-    let url: URL
-    let title: String
+    let publication: PictaPublication
 }
 
 struct ContentView: View {
@@ -35,9 +34,12 @@ struct ContentView: View {
             if networkMonitor.isConnected {
                 VStack(spacing: 0) {
                     if selectedTabId == "videos" {
-                        PictaFeedView { url, title in
-                            playerItem = PlayerSheetItem(url: url, title: title)
-                        }
+                        PictaFeedView(onPlayPublication: { publication in
+                            playerItem = PlayerSheetItem(publication: publication)
+                        }, onOpenInWebPlayer: { url, title in
+                            selectedTabId = "home"
+                            currentWebURL = url
+                        })
                     } else {
                         if webController.isLoading && webController.progress < 1 {
                             ProgressView(value: webController.progress)
@@ -75,7 +77,7 @@ struct ContentView: View {
                     .background(.ultraThinMaterial)
                 }
                 .sheet(item: $playerItem) { item in
-                    PictaWebPlayerSheet(url: item.url, title: item.title)
+                    PictaPlayerSheet(publication: item.publication)
                 }
             } else {
                 OfflineFallbackView {

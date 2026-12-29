@@ -1,19 +1,27 @@
-name: PictaApp
+name: PictaDualPlayer
 options:
+  createIntermediateGroups: true
   bundleIdPrefix: cu.personal
   deploymentTarget:
     iOS: "16.0"
 
+packages:
+  UPlayer:
+    url: https://github.com/MaximKomlev/UPlayer.git
+    branch: develop
+
 settings:
   base:
-    SWIFT_VERSION: "5.9"
+    SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     TARGETED_DEVICE_FAMILY: "1"
     SUPPORTS_MACCATALYST: "NO"
     GENERATE_INFOPLIST_FILE: "NO"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    ENABLE_BITCODE: "NO"
 
 targets:
-  PictaApp:
+  PictaNative:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
@@ -24,10 +32,51 @@ targets:
       path: Info.plist
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: cu.personal.picta
-        PRODUCT_NAME: Picta
-        SWIFT_VERSION: "5.9"
-        TARGETED_DEVICE_FAMILY: "1"
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_CFBundleDisplayName: Picta
+        PRODUCT_BUNDLE_IDENTIFIER: cu.personal.picta.native
+        PRODUCT_NAME: PictaNative
+        APP_DISPLAY_NAME: "Picta Native"
+        INFOPLIST_KEY_CFBundleDisplayName: "Picta Native"
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PLAYER_NATIVE"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  PictaDASH:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    dependencies:
+      - package: UPlayer
+        product: UPlayer
+    info:
+      path: Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cu.personal.picta.dash
+        PRODUCT_NAME: PictaDASH
+        APP_DISPLAY_NAME: "Picta DASH"
+        INFOPLIST_KEY_CFBundleDisplayName: "Picta DASH"
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PLAYER_DASH"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+schemes:
+  PictaNative:
+    build:
+      targets:
+        PictaNative: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+
+  PictaDASH:
+    build:
+      targets:
+        PictaDASH: all
+    run:
+      config: Debug
+    archive:
+      config: Release
